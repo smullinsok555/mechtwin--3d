@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity Validation Blueprints
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'unitSystem', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'unitSystem', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100))
+        && data.unitSystem in ['imperial', 'metric']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGarageVehicle(data) {
+      return data.keys().hasAll(['ownerId', 'vehicleConfigId', 'nickname', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'vehicleConfigId', 'nickname', 'vin', 'engineCode', 'mileage', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidId(data.vehicleConfigId)
+        && data.nickname is string
+        && data.nickname.size() >= 1 && data.nickname.size() <= 80
+        && (!('vin' in data) || (data.vin is string && data.vin.size() <= 17))
+        && (!('engineCode' in data) || (data.engineCode is string && data.engineCode.size() <= 32))
+        && (!('mileage' in data) || (data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedItem(data) {
+      return data.keys().hasAll(['ownerId', 'itemType', 'vehicleConfigId', 'targetId', 'title', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'itemType', 'vehicleConfigId', 'targetId', 'title', 'subtitle', 'url', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.itemType in ['component', 'guide', 'video']
+        && isValidId(data.vehicleConfigId)
+        && data.targetId is string
+        && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.title is string
+        && data.title.size() >= 1 && data.title.size() <= 180
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240))
+        && (!('url' in data) || (data.url is string && data.url.size() <= 512))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRepairProgress(data) {
+      return data.keys().hasAll(['ownerId', 'vehicleConfigId', 'componentId', 'guideTitle', 'completedSteps', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'vehicleConfigId', 'componentId', 'guideTitle', 'completedSteps', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidId(data.vehicleConfigId)
+        && isValidId(data.componentId)
+        && data.guideTitle is string
+        && data.guideTitle.size() >= 1 && data.guideTitle.size() <= 180
+        && data.completedSteps is list
+        && data.completedSteps.size() <= 30
+        && (data.completedSteps.size() == 0 || data.completedSteps[0] is int)
+        && data.status in ['in_progress', 'completed']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. User Profiles (PII Isolated - owner get/create/update only, no list)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'unitSystem', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. User Saved Garage Vehicles
+    match /garage_vehicles/{vehicleEntryId} {
+      allow get: if isValidId(vehicleEntryId) && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(vehicleEntryId)
+        && isVerified()
+        && isValidGarageVehicle(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(vehicleEntryId)
+        && isVerified()
+        && isValidGarageVehicle(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'vin', 'engineCode', 'mileage', 'notes', 'updatedAt'])
+        );
+      allow delete: if isValidId(vehicleEntryId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Saved Components, Guides, and Videos
+    match /saved_items/{savedItemId} {
+      allow get: if isValidId(savedItemId) && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(savedItemId)
+        && isVerified()
+        && isValidSavedItem(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(savedItemId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Repair Checklist Progress & History
+    match /repair_progress/{progressId} {
+      allow get: if isValidId(progressId) && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(progressId)
+        && isVerified()
+        && isValidRepairProgress(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(progressId)
+        && isVerified()
+        && isValidRepairProgress(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().vehicleConfigId == existing().vehicleConfigId
+        && incoming().componentId == existing().componentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['completedSteps', 'status', 'notes', 'updatedAt'])) ||
+          (existing().status == 'completed' && incoming().status == 'in_progress' && incoming().diff(existing()).affectedKeys().hasOnly(['completedSteps', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(progressId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+  }
+}

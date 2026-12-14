@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account and workshop preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "unitSystem": {
+          "type": "string",
+          "enum": ["imperial", "metric"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "unitSystem", "createdAt", "updatedAt"]
+    },
+    "GarageVehicle": {
+      "title": "Garage Vehicle",
+      "description": "A user's saved vehicle entry linked to a supported vehicle configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vehicleConfigId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "vin": {
+          "type": "string",
+          "maxLength": 17
+        },
+        "engineCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "mileage": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "vehicleConfigId", "nickname", "createdAt", "updatedAt"]
+    },
+    "SavedItem": {
+      "title": "Saved Library Item",
+      "description": "A saved component, repair guide, or repair video in the user's library.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["component", "guide", "video"]
+        },
+        "vehicleConfigId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "itemType", "vehicleConfigId", "targetId", "title", "createdAt"]
+    },
+    "RepairProgress": {
+      "title": "Repair Progress",
+      "description": "User step-by-step repair checklist progress and service history record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vehicleConfigId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "componentId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guideTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "completedSteps": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["in_progress", "completed"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "vehicleConfigId", "componentId", "guideTitle", "completedSteps", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and measurement unit preferences."
+    },
+    "/garage_vehicles/{vehicleEntryId}": {
+      "schema": { "$ref": "#/entities/GarageVehicle" },
+      "description": "Saved vehicles belonging to each user."
+    },
+    "/saved_items/{savedItemId}": {
+      "schema": { "$ref": "#/entities/SavedItem" },
+      "description": "User-saved components, repair guides, and repair videos."
+    },
+    "/repair_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/RepairProgress" },
+      "description": "Active and completed repair guide checklists and history."
+    }
+  }
+}

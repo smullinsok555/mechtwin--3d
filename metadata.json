@@ -1,0 +1,6 @@
+{
+  "name": "MechTwin 3D",
+  "description": "Interactive 3D automotive repair, parts identification, factory service guides, repair video discovery, and AI diagnostics platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
